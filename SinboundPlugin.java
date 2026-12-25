@@ -26,6 +26,7 @@ public class SinboundPlugin extends JavaPlugin {
     private File dataFile;
     Abilities abilities;
     Visuals visuals;
+    private Mythics mythics;
 
     @Override
     public void onEnable() {
@@ -35,6 +36,8 @@ public class SinboundPlugin extends JavaPlugin {
         load();
         abilities = new Abilities(this);
         visuals = new Visuals(this);
+        mythics = new Mythics(this);
+        getServer().getPluginManager().registerEvents(mythics, this);
         hud = new Hud(this);
         getServer().getScheduler().runTaskTimer(this, hud::tick, 2L, 2L);
         getServer().getPluginManager().registerEvents(new SinListener(this), this);
@@ -219,6 +222,23 @@ public class SinboundPlugin extends JavaPlugin {
         }
     }
 
+    /** /sin mythic <name> [player] (operators only) */
+    private void giveMythic(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("sinbound.admin")) {
+            sender.sendMessage("No permission.");
+            return;
+        }
+        Player target = args.length > 2 ? getServer().getPlayerExact(args[2])
+                : sender instanceof Player self ? self : null;
+        for (Mythics.Mythic mythic : Mythics.Mythic.values()) {
+            if (args.length < 2 || target == null || !mythic.name().equalsIgnoreCase(args[1])) continue;
+            target.getInventory().addItem(mythics.create(mythic));
+            sender.sendMessage("Gave " + mythic.title + " to " + target.getName() + ".");
+            return;
+        }
+        sender.sendMessage("Use /sin mythic <bloodreaver|midas_blade|slumber_plate|sovereign> [player]");
+    }
+
     private void removeFormModifier(Player p) {
         var speed = p.getAttribute(Attribute.ATTACK_SPEED);
         if (speed != null) speed.removeModifier(formKey);
@@ -275,6 +295,10 @@ public class SinboundPlugin extends JavaPlugin {
             return true;
         }
         String sub = args.length == 0 ? "info" : args[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("mythic")) {
+            giveMythic(sender, args);
+            return true;
+        }
         if (sub.equals("set") || sub.equals("corruption") || sub.equals("reload")) {
             if (!sender.hasPermission("sinbound.admin")) {
                 sender.sendMessage("No permission.");
