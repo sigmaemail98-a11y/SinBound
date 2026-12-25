@@ -49,6 +49,56 @@ class Abilities {
         plugin.addCorruption(p, plugin.getConfig().getInt(slot == 3 ? "corruption.per-ultimate" : "corruption.per-ability"));
         p.sendMessage(Component.text("✦ " + sin.abilityName(slot) + " ✦", sin.color));
         flourish(p, sin, slot == 3);
+        signature(p, sin, slot);
+    }
+
+    /** Animated effect unique to each sin, plus a beam to whoever the caster is looking at. */
+    private void signature(Player p, Sin sin, int slot) {
+        Particle main = switch (sin) {
+            case WRATH -> Particle.FLAME;
+            case GREED -> Particle.WAX_ON;
+            case ENVY -> Particle.HAPPY_VILLAGER;
+            case SLOTH -> Particle.SOUL_FIRE_FLAME;
+            case LUST -> Particle.HEART;
+            case GLUTTONY -> Particle.ITEM_SLIME;
+            case PRIDE -> Particle.END_ROD;
+        };
+        Particle accent = switch (sin) {
+            case WRATH -> Particle.LAVA;
+            case GREED -> Particle.ELECTRIC_SPARK;
+            case ENVY -> Particle.WITCH;
+            case SLOTH -> Particle.SOUL;
+            case LUST -> Particle.CHERRY_LEAVES;
+            case GLUTTONY -> Particle.SMOKE;
+            case PRIDE -> Particle.ENCHANT;
+        };
+        var dust = new Particle.DustOptions(Color.fromRGB(sin.color.value()), 1.1f);
+        World w = p.getWorld();
+        if (p.getTargetEntity(30) instanceof Player t && isEnemy(p, t)) {
+            Location from = p.getEyeLocation().subtract(0, 0.4, 0);
+            var step = t.getEyeLocation().subtract(0, 0.4, 0).toVector().subtract(from.toVector()).multiply(1.0 / 30);
+            for (int i = 1; i <= 30; i++) {
+                Location at = from.clone().add(step.clone().multiply(i));
+                w.spawnParticle(Particle.DUST, at, 2, 0.05, 0.05, 0.05, 0, dust);
+                if (i % 5 == 0) w.spawnParticle(main, at, 1, 0, 0, 0, 0);
+            }
+            w.spawnParticle(accent, t.getLocation().add(0, 1, 0), 25, 0.4, 0.7, 0.4, 0.02);
+        }
+        Location base = p.getLocation();
+        int waves = slot == 3 ? 12 : 6;
+        for (int n = 0; n < waves; n++) {
+            final int wave = n;
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                double radius = 0.6 + wave * (slot == 3 ? 0.55 : 0.35);
+                for (int i = 0; i < 16; i++) {
+                    double a = Math.PI * i / 8 + wave * 0.25;
+                    // slot 1 rolls outward, slot 2 closes into a dome, the ultimate rises as a crown
+                    double y = slot == 1 ? 0.2 : slot == 2 ? wave * 0.45 : 0.2 + (i % 2) * wave * 0.2;
+                    double r = slot == 2 ? 2.2 * Math.cos(wave * 0.25) : radius;
+                    w.spawnParticle(i % 4 == 0 ? accent : main, base.clone().add(Math.cos(a) * r, y, Math.sin(a) * r), 1, 0, 0, 0, 0);
+                }
+            }, n * 2L);
+        }
     }
 
     /** Rings and a spiral in the sin's colour, so everyone can see who cast. */

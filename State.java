@@ -11,6 +11,7 @@ public class State {
     public Sin sin;
     public int corruption, energy;
     public long nextSwitch, lastCombat;
+    public int hudX, hudY = 1;                // bar position: pixels sideways, height level 0-4
 
     public final long[] cooldown = new long[4];
     public final long[] cooldownLength = new long[4];

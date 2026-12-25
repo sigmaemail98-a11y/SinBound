@@ -160,6 +160,27 @@ public class SinboundPlugin extends JavaPlugin {
         }
     }
 
+    /** /sin hud [left|right|up|down|reset], with clickable arrows in chat. */
+    private void moveHud(Player p, String[] args) {
+        State s = state(p);
+        String direction = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        switch (direction) {
+            case "left" -> s.hudX = Math.max(-400, s.hudX - 20);
+            case "right" -> s.hudX = Math.min(400, s.hudX + 20);
+            case "up" -> s.hudY = Math.min(4, s.hudY + 1);
+            case "down" -> s.hudY = Math.max(0, s.hudY - 1);
+            case "reset" -> { s.hudX = 0; s.hudY = 1; }
+            default -> {}
+        }
+        if (!direction.isEmpty()) save();
+        Component menu = Component.text("Move your bars: ", NamedTextColor.GRAY);
+        for (String[] button : new String[][]{{"left", "[◀ Left]"}, {"right", "[Right ▶]"},
+                {"up", "[▲ Up]"}, {"down", "[▼ Down]"}, {"reset", "[Reset]"}})
+            menu = menu.append(Component.text(button[1] + " ", NamedTextColor.GOLD)
+                    .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/sin hud " + button[0])));
+        p.sendMessage(menu);
+    }
+
     private void removeFormModifier(Player p) {
         var speed = p.getAttribute(Attribute.ATTACK_SPEED);
         if (speed != null) speed.removeModifier(formKey);
@@ -174,6 +195,8 @@ public class SinboundPlugin extends JavaPlugin {
             s.corruption = yaml.getInt(key + ".corruption");
             s.energy = yaml.getInt(key + ".energy");
             s.nextSwitch = yaml.getLong(key + ".next-switch");
+            s.hudX = yaml.getInt(key + ".hud-x");
+            s.hudY = Math.max(0, Math.min(4, yaml.getInt(key + ".hud-y", 1)));
             states.put(UUID.fromString(key), s);
         }
     }
@@ -186,6 +209,8 @@ public class SinboundPlugin extends JavaPlugin {
             yaml.set(id + ".corruption", s.corruption);
             yaml.set(id + ".energy", s.energy);
             yaml.set(id + ".next-switch", s.nextSwitch);
+            yaml.set(id + ".hud-x", s.hudX);
+            yaml.set(id + ".hud-y", s.hudY);
         });
         try { yaml.save(dataFile); }
         catch (IOException e) { getLogger().severe("Could not save data.yml: " + e.getMessage()); }
@@ -241,6 +266,7 @@ public class SinboundPlugin extends JavaPlugin {
                 for (String line : s.sin.help) p.sendMessage(Component.text(line, NamedTextColor.GRAY));
             }
             case "switch" -> switchSin(p, args);
+            case "hud" -> moveHud(p, args);
             default -> { return false; }
         }
         return true;

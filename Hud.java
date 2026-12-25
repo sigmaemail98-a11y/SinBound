@@ -22,6 +22,7 @@ class Hud {
 
     private final SinboundPlugin plugin;
     private final Map<UUID, BossBar> bars = new HashMap<>();
+    private final Map<UUID, BossBar> skulls = new HashMap<>();
     private final Map<UUID, boolean[]> cooling = new HashMap<>();
 
     Hud(SinboundPlugin plugin) { this.plugin = plugin; }
@@ -49,16 +50,39 @@ class Hud {
                 if (was[slot] && left == 0) p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7f, 1.8f);
                 was[slot] = left > 0;
             }
-            p.sendActionBar(Component.text(hud.toString()).font(FONT).shadowColor(ShadowColor.none()));
+            // Equal and opposite nudges keep the centring unchanged, so the bars move by exactly hudX
+            String placed = nudge(s.hudX) + hud + nudge(-s.hudX);
+            p.sendActionBar(Component.text(placed).font(Key.key("sinbound", "level" + s.hudY)).shadowColor(ShadowColor.none()));
             updateTitle(p, s, now);
         }
     }
 
+    private static String nudge(int pixels) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < 10; i++)
+            if ((Math.abs(pixels) & (1 << i)) != 0) out.append((char) ((pixels > 0 ? 0xE300 : 0xE320) + i));
+        return out.toString();
+    }
+
     private void updateTitle(Player p, State s, long now) {
-        String text = "✦ " + s.sin.title + " ✦  Corruption " + s.corruption + "%";
-        if (s.sin == Sin.GLUTTONY) text += " | Energy " + s.energy;
-        if (s.awakened()) text += " | " + s.sin.form + " " + (s.awakenedUntil - now) / 1000 + "s";
-        Component title = Component.text(text, s.sin.color);
+        int sin = s.sin.ordinal();
+        // The skull sits on its own see-through bar, directly above the corruption bar
+        Component skull = Component.text(String.valueOf((char) (0xE800 + sin))).font(FONT);
+        BossBar top = skulls.get(p.getUniqueId());
+        if (top == null) {
+            top = BossBar.bossBar(skull, 0f, BossBar.Color.WHITE, BossBar.Overlay.PROGRESS);
+            skulls.put(p.getUniqueId(), top);
+            p.showBossBar(top);
+        }
+        top.name(skull);
+
+        String text = "  " + s.corruption + "%";
+        if (s.sin == Sin.GLUTTONY) text += "  Energy " + s.energy;
+        if (s.awakened()) text += "  " + s.sin.form + " " + (s.awakenedUntil - now) / 1000 + "s";
+        Component title = Component.text()
+                .append(Component.text(String.valueOf((char) (0xE810 + sin))).font(FONT))
+                .append(Component.text(text, s.sin.color))
+                .build();
         float progress = Math.max(0f, Math.min(1f, s.corruption / 100f));
         BossBar bar = bars.get(p.getUniqueId());
         if (bar == null) {
@@ -69,8 +93,9 @@ class Hud {
         bar.name(title);
         bar.color(switch (s.sin) {
             case WRATH -> BossBar.Color.RED;
-            case GREED, PRIDE -> BossBar.Color.YELLOW;
-            case ENVY, GLUTTONY -> BossBar.Color.GREEN;
+            case GREED, GLUTTONY -> BossBar.Color.YELLOW;
+            case ENVY -> BossBar.Color.GREEN;
+            case PRIDE -> BossBar.Color.PURPLE;
             case SLOTH -> BossBar.Color.BLUE;
             case LUST -> BossBar.Color.PINK;
         });
@@ -79,6 +104,8 @@ class Hud {
 
     void remove(Player p) {
         cooling.remove(p.getUniqueId());
+        BossBar top = skulls.remove(p.getUniqueId());
+        if (top != null) p.hideBossBar(top);
         BossBar bar = bars.remove(p.getUniqueId());
         if (bar != null) p.hideBossBar(bar);
     }
