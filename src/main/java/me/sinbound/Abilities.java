@@ -121,7 +121,7 @@ class Abilities {
                 Player t = target(p, 20);
                 if (t == null) return false;
                 for (PotionEffect fx : t.getActivePotionEffects())
-                    if (fx.getType().getCategory() == PotionEffectType.Category.BENEFICIAL)
+                                        if (fx.getType().getCategory() == org.bukkit.potion.PotionEffectTypeCategory.BENEFICIAL)
                         p.addPotionEffect(new PotionEffect(fx.getType(), Math.min(fx.isInfinite() ? 600 : fx.getDuration(), 600), fx.getAmplifier()));
                 s.borrowed = plugin.state(t).sin;
                 s.borrowUntil = now + (long) (20000 * power);
