@@ -12,13 +12,12 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Three cooldown bars above the hotbar, drawn with the resource pack's font on the action bar.
+ * Three square ability icons beside the hotbar, drawn with the resource pack's font on the action bar.
  * A boss bar at the top shows sin and corruption. Runs every 2 ticks.
  */
 class Hud {
     private static final Key FONT = Key.key("sinbound", "hud");
-    private static final char BACK = '\uE100', GAP = '\uE101', INDENT = '\uE102';
-    private static final int STATES = 25;
+    private static final char GAP = '\uE101';
 
     private final SinboundPlugin plugin;
     private final Map<UUID, BossBar> bars = new HashMap<>();
@@ -33,26 +32,22 @@ class Hud {
             State s = plugin.state(p);
             if (s.sin == null) continue;
             boolean[] was = cooling.computeIfAbsent(p.getUniqueId(), id -> new boolean[4]);
-            StringBuilder hud = new StringBuilder().append(INDENT);
+            StringBuilder hud = new StringBuilder();
             for (int slot = 1; slot <= 3; slot++) {
                 long left = Math.max(0, s.cooldown[slot] - now);
-                // The bar fills as the ability recharges; full means ready
                 double charge = left == 0 ? 1 : 1 - (double) left / Math.max(1, s.cooldownLength[slot]);
-                int state = (int) (Math.max(0, Math.min(1, charge)) * (STATES - 1));
-                int row = slot - 1;
-                int sin = s.sin.ordinal();
-                // A glint sweeps across ready bars every few seconds
+                int state = left == 0 ? 16 : (int) (Math.max(0, Math.min(1, charge)) * 15);
                 long glint = (now / 100) % 40;
-                if (state == STATES - 1 && glint < 12) state = STATES + (int) (glint / 2);
-                hud.append((char) (0xE000 + sin * 16 + row)).append(GAP)
-                        .append((char) (0xE200 + (sin * 3 + row) * 32 + state));
-                if (slot < 3) hud.append(BACK);
+                if (left == 0 && glint < 6) state = 17 + (int) (glint / 2);
+                // A locked second ability stays dark
+                if (slot == 2 && !s.unlocked && plugin.getConfig().getBoolean("unlock-second", true)) state = 0;
+                hud.append((char) (0xE200 + (s.sin.ordinal() * 3 + slot - 1) * 32 + state)).append(GAP);
                 if (was[slot] && left == 0) p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7f, 1.8f);
                 was[slot] = left > 0;
             }
-            // Equal and opposite nudges keep the centring unchanged, so the bars move by exactly hudX
-            String placed = nudge(s.hudX) + hud + nudge(-s.hudX);
-            p.sendActionBar(Component.text(placed).font(Key.key("sinbound", "level" + s.hudY)).shadowColor(ShadowColor.none()));
+            String placed = nudge(s.iconX) + hud + nudge(-s.iconX);
+            p.sendActionBar(Component.text(placed).font(Key.key("sinbound", "level" + s.iconY))
+                    .shadowColor(ShadowColor.none()));
             updateTitle(p, s, now);
         }
     }

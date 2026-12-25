@@ -10,6 +10,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlotGroup;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -24,6 +25,7 @@ public class SinboundPlugin extends JavaPlugin {
     Hud hud;
     private File dataFile;
     Abilities abilities;
+    Visuals visuals;
 
     @Override
     public void onEnable() {
@@ -32,6 +34,7 @@ public class SinboundPlugin extends JavaPlugin {
         dataFile = new File(getDataFolder(), "data.yml");
         load();
         abilities = new Abilities(this);
+        visuals = new Visuals(this);
         hud = new Hud(this);
         getServer().getScheduler().runTaskTimer(this, hud::tick, 2L, 2L);
         getServer().getPluginManager().registerEvents(new SinListener(this), this);
@@ -42,6 +45,7 @@ public class SinboundPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        visuals.clear();
         for (Player p : getServer().getOnlinePlayers()) {
             if (state(p).awakened()) endAwakening(p);
             abilities.undisguise(p);
@@ -134,6 +138,7 @@ public class SinboundPlugin extends JavaPlugin {
         s.sin = sin;
         s.borrowed = s.lastSin = null;
         s.corruption = s.energy = 0;
+        s.unlocked = false;
         s.rampageUntil = s.apocalypseUntil = s.goldenUntil = s.hungerUntil = s.sleepUntil = 0;
         s.disguiseUntil = s.borrowUntil = s.ransomUntil = 0;
         s.ransomMarks.clear();
@@ -165,20 +170,53 @@ public class SinboundPlugin extends JavaPlugin {
         State s = state(p);
         String direction = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
         switch (direction) {
-            case "left" -> s.hudX = Math.max(-400, s.hudX - 20);
-            case "right" -> s.hudX = Math.min(400, s.hudX + 20);
-            case "up" -> s.hudY = Math.min(4, s.hudY + 1);
-            case "down" -> s.hudY = Math.max(0, s.hudY - 1);
-            case "reset" -> { s.hudX = 0; s.hudY = 1; }
+            case "left" -> s.iconX = Math.max(-450, s.iconX - 10);
+            case "right" -> s.iconX = Math.min(450, s.iconX + 10);
+            case "up" -> s.iconY = Math.min(4, s.iconY + 1);
+            case "down" -> s.iconY = Math.max(0, s.iconY - 1);
+            case "reset" -> { s.iconX = 130; s.iconY = 0; }
             default -> {}
         }
         if (!direction.isEmpty()) save();
-        Component menu = Component.text("Move your bars: ", NamedTextColor.GRAY);
+        Component menu = Component.text("Move your icons: ", NamedTextColor.GRAY);
         for (String[] button : new String[][]{{"left", "[◀ Left]"}, {"right", "[Right ▶]"},
                 {"up", "[▲ Up]"}, {"down", "[▼ Down]"}, {"reset", "[Reset]"}})
             menu = menu.append(Component.text(button[1] + " ", NamedTextColor.GOLD)
                     .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/sin hud " + button[0])));
         p.sendMessage(menu);
+    }
+
+    /** The first pick from the menu is free; later picks follow the switching rules. */
+    private void select(Player p, String[] args) {
+        State s = state(p);
+        for (Sin sin : Sin.values()) {
+            if (args.length != 2 || !sin.name().equalsIgnoreCase(args[1])) continue;
+            if (s.chosen) {
+                switchSin(p, args);
+            } else {
+                changeSin(p, sin);
+                s.chosen = true;
+                save();
+                p.sendMessage(Component.text("You are now bound to " + sin.title + ".", sin.color));
+                visuals.sigil(p.getLocation(), sin, 5f, 60);
+            }
+        }
+    }
+
+    private void unlock(Player p) {
+        State s = state(p);
+        ItemStack cost = new ItemStack(s.sin.unlockItem, 1);
+        if (s.unlocked) p.sendMessage("Your second ability is already unlocked.");
+        else if (!p.getInventory().containsAtLeast(cost, s.sin.unlockAmount))
+            p.sendMessage("You need " + s.sin.unlockAmount + " " + Menu.pretty(s.sin) + " to unlock " + s.sin.second + ".");
+        else {
+            cost.setAmount(s.sin.unlockAmount);
+            p.getInventory().removeItem(cost);
+            s.unlocked = true;
+            save();
+            p.sendMessage(Component.text("Unlocked " + s.sin.second + "!", s.sin.color));
+            visuals.sigil(p.getLocation(), s.sin, 4f, 50);
+        }
     }
 
     private void removeFormModifier(Player p) {
@@ -195,8 +233,11 @@ public class SinboundPlugin extends JavaPlugin {
             s.corruption = yaml.getInt(key + ".corruption");
             s.energy = yaml.getInt(key + ".energy");
             s.nextSwitch = yaml.getLong(key + ".next-switch");
-            s.hudX = yaml.getInt(key + ".hud-x");
-            s.hudY = Math.max(0, Math.min(4, yaml.getInt(key + ".hud-y", 1)));
+            s.iconX = yaml.getInt(key + ".icon-x", 130);
+            s.iconY = Math.max(0, Math.min(4, yaml.getInt(key + ".icon-y")));
+            s.chosen = yaml.getBoolean(key + ".chosen");
+            s.unlocked = yaml.getBoolean(key + ".unlocked");
+            s.keys = yaml.getBoolean(key + ".keys", true);
             states.put(UUID.fromString(key), s);
         }
     }
@@ -209,8 +250,11 @@ public class SinboundPlugin extends JavaPlugin {
             yaml.set(id + ".corruption", s.corruption);
             yaml.set(id + ".energy", s.energy);
             yaml.set(id + ".next-switch", s.nextSwitch);
-            yaml.set(id + ".hud-x", s.hudX);
-            yaml.set(id + ".hud-y", s.hudY);
+            yaml.set(id + ".icon-x", s.iconX);
+            yaml.set(id + ".icon-y", s.iconY);
+            yaml.set(id + ".chosen", s.chosen);
+            yaml.set(id + ".unlocked", s.unlocked);
+            yaml.set(id + ".keys", s.keys);
         });
         try { yaml.save(dataFile); }
         catch (IOException e) { getLogger().severe("Could not save data.yml: " + e.getMessage()); }
@@ -267,6 +311,19 @@ public class SinboundPlugin extends JavaPlugin {
             }
             case "switch" -> switchSin(p, args);
             case "hud" -> moveHud(p, args);
+            case "menu" -> {
+                Sin shown = s.sin;
+                for (Sin option : Sin.values())
+                    if (args.length > 1 && option.name().equalsIgnoreCase(args[1])) shown = option;
+                Menu.open(p, shown);
+            }
+            case "select" -> select(p, args);
+            case "unlock" -> unlock(p);
+            case "keys" -> {
+                s.keys = !s.keys;
+                save();
+                p.sendMessage("Ability keys " + (s.keys ? "on." : "off."));
+            }
             default -> { return false; }
         }
         return true;

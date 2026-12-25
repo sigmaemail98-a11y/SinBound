@@ -35,6 +35,10 @@ class Abilities {
             p.sendMessage(Component.text("Cooldown: " + (s.cooldown[slot] - now) / 1000 + "s"));
             return;
         }
+        if (slot == 2 && !s.unlocked && plugin.getConfig().getBoolean("unlock-second", true)) {
+            p.sendMessage(Component.text("Locked. Get " + s.sin.unlockAmount + " " + Menu.pretty(s.sin) + " and type /sin unlock"));
+            return;
+        }
         // Doppelganger lets Envy cast the copied sin's two basic abilities
         Sin sin = (s.sin == Sin.ENVY && s.awakened() && s.borrowed != null && slot < 3) ? s.borrowed : s.sin;
         if (!cast(p, sin, slot)) return; // no cooldown if it did nothing
@@ -50,6 +54,9 @@ class Abilities {
         p.sendMessage(Component.text("✦ " + sin.abilityName(slot) + " ✦", sin.color));
         flourish(p, sin, slot == 3);
         signature(p, sin, slot);
+        plugin.visuals.sigil(p.getLocation(), sin, slot == 3 ? 8f : 4f, slot == 3 ? 70 : 35);
+        if (slot == 3) plugin.visuals.emblem(p.getLocation().add(0, 3.2, 0), sin, 2f, 70);
+        if (p.getTargetEntity(30) instanceof Player t && isEnemy(p, t)) plugin.visuals.sigil(t.getLocation(), sin, 2.5f, 35);
     }
 
     /** Animated effect unique to each sin, plus a beam to whoever the caster is looking at. */
@@ -215,7 +222,10 @@ class Abilities {
                 effect(t, PotionEffectType.MINING_FATIGUE, 6 * power, 1);
                 if (extra) effect(t, PotionEffectType.WEAKNESS, 6, 0);
             }
-            case "SLOTH2" -> zones.add(new Zone(p.getUniqueId(), Sin.SLOTH, p.getLocation(), extra ? 9 : 6, now + (long) (8000 * power)));
+            case "SLOTH2" -> {
+                zones.add(new Zone(p.getUniqueId(), Sin.SLOTH, p.getLocation(), extra ? 9 : 6, now + (long) (8000 * power)));
+                plugin.visuals.sigil(p.getLocation(), sin, extra ? 18f : 12f, (int) (160 * power));
+            }
             case "SLOTH3" -> {
                 s.sleepUntil = now + (long) (6000 * power);
                 effect(p, PotionEffectType.RESISTANCE, 6 * power, 1);
@@ -286,7 +296,10 @@ class Abilities {
                 smite(p, t, 6 * power);
                 if (extra) effect(t, PotionEffectType.GLOWING, 8, 0);
             }
-            case "PRIDE3" -> zones.add(new Zone(p.getUniqueId(), Sin.PRIDE, p.getLocation(), extra ? 14 : 10, now + (long) (15000 * power)));
+            case "PRIDE3" -> {
+                zones.add(new Zone(p.getUniqueId(), Sin.PRIDE, p.getLocation(), extra ? 14 : 10, now + (long) (15000 * power)));
+                plugin.visuals.sigil(p.getLocation(), sin, extra ? 28f : 20f, (int) (300 * power));
+            }
             default -> { return false; }
         }
         return true;

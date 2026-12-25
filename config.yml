@@ -15,3 +15,5 @@ greed:
 disabled-worlds: []
 # Seconds a player must wait between /sin switch
 switch-cooldown: 3600
+# Ability 2 must be unlocked with /sin unlock and is lost on death
+unlock-second: true

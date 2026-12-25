@@ -28,7 +28,24 @@ class SinListener implements Listener {
     // ---- lifecycle ----
 
     @EventHandler
-    public void onJoin(PlayerJoinEvent e) { plugin.setup(e.getPlayer()); }
+    public void onJoin(PlayerJoinEvent e) {
+        Player p = e.getPlayer();
+        plugin.setup(p);
+        if (!plugin.state(p).chosen)
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                if (p.isOnline()) Menu.open(p, plugin.state(p).sin);
+            }, 100L); // give the resource pack time to load
+    }
+
+    /** Sneak + F: ability 1. Looking down: ability 2. Looking up: ultimate. */
+    @EventHandler(ignoreCancelled = true)
+    public void onSwap(PlayerSwapHandItemsEvent e) {
+        Player p = e.getPlayer();
+        if (!p.isSneaking() || !plugin.state(p).keys) return;
+        e.setCancelled(true);
+        float pitch = p.getLocation().getPitch();
+        plugin.abilities.use(p, pitch > 60 ? 2 : pitch < -60 ? 3 : 1);
+    }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
@@ -109,6 +126,7 @@ class SinListener implements Listener {
     public void onDeath(PlayerDeathEvent e) {
         Player victim = e.getEntity(), killer = victim.getKiller();
         State v = plugin.state(victim);
+        v.unlocked = false; // the second ability is lost on death
         v.apocalypseUntil = v.rampageUntil = v.sleepUntil = v.hungerUntil = v.goldenUntil = 0;
         if (v.awakened()) plugin.endAwakening(victim);
         else plugin.addCorruption(victim, -plugin.getConfig().getInt("corruption.lost-on-death"));

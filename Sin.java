@@ -14,6 +14,8 @@ public enum Sin {
     public final String title, first, second, ultimate, form;
     public final NamedTextColor color;
     public String[] help;
+    public org.bukkit.Material unlockItem;
+    public int unlockAmount;
 
     Sin(String title, NamedTextColor color, String first, String second, String ultimate, String form) {
         this.title = title; this.color = color; this.first = first;
@@ -21,6 +23,12 @@ public enum Sin {
     }
 
     static {
+        Object[][] unlock = {{"GUNPOWDER", 32}, {"GOLD_INGOT", 16}, {"ENDER_PEARL", 8}, {"WHITE_WOOL", 32},
+                {"POPPY", 16}, {"COOKED_BEEF", 32}, {"DIAMOND", 8}};
+        for (Sin sin : values()) {
+            sin.unlockItem = org.bukkit.Material.valueOf((String) unlock[sin.ordinal()][0]);
+            sin.unlockAmount = (Integer) unlock[sin.ordinal()][1];
+        }
         WRATH.help = new String[]{"Passive: the lower your health, the harder you hit.", "Rampage: speed and strength.", "Rupture: explosion that damages and throws enemies.", "Apocalypse: big buffs, but you cannot heal."};
         GREED.help = new String[]{"Passive: bonus XP for kills.", "Pickpocket: steal an item.", "Golden Touch: gild an enemy (slowed, glowing), gain golden hearts.", "King's Ransom: mark enemies, loot them if you kill them."};
         ENVY.help = new String[]{"Passive: more damage to players with more kills.", "Mimicry: use an enemy's last ability.", "Identity Theft: wear their face.", "False Perfection: take their buffs and passive."};
