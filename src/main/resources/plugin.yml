@@ -1,0 +1,16 @@
+name: Sinbound
+version: 1.0.0
+main: me.sinbound.SinboundPlugin
+api-version: '1.21.11'
+description: Seven Deadly Sins SMP abilities
+commands:
+  ability1: { description: Use your first ability, aliases: [a1] }
+  ability2: { description: Use your second ability, aliases: [a2] }
+  ultimate: { description: Use your ultimate, aliases: [ult] }
+  awaken: { description: Awaken at 100% corruption }
+  sin:
+    description: Sinbound commands
+    usage: "/sin [info|set <player> <sin>|corruption <player> <0-100>|reload]"
+permissions:
+  sinbound.admin:
+    default: op

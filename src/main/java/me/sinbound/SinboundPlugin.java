@@ -1,0 +1,207 @@
+package me.sinbound;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.*;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.EquipmentSlotGroup;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.*;
+
+public class SinboundPlugin extends JavaPlugin {
+    private final Map<UUID, State> states = new HashMap<>();
+    private NamespacedKey formKey;
+    Hud hud;
+    private File dataFile;
+    Abilities abilities;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        formKey = new NamespacedKey(this, "demon_speed");
+        dataFile = new File(getDataFolder(), "data.yml");
+        load();
+        abilities = new Abilities(this);
+        hud = new Hud(this);
+        getServer().getScheduler().runTaskTimer(this, hud::tick, 2L, 2L);
+        getServer().getPluginManager().registerEvents(new SinListener(this), this);
+        getServer().getScheduler().runTaskTimer(this, abilities::tick, 10L, 10L);
+        getServer().getScheduler().runTaskTimer(this, this::save, 1200L, 1200L);
+        getServer().getOnlinePlayers().forEach(this::setup);
+    }
+
+    @Override
+    public void onDisable() {
+        for (Player p : getServer().getOnlinePlayers()) {
+            if (state(p).awakened()) endAwakening(p);
+            abilities.undisguise(p);
+            hud.remove(p);
+        }
+        save();
+    }
+
+    State state(Player p) {
+        return states.computeIfAbsent(p.getUniqueId(), id -> new State());
+    }
+
+    /** Assigns the least common sin to new players, so the seven stay balanced. */
+    void setup(Player p) {
+        State s = state(p);
+        removeFormModifier(p);
+        if (s.sin != null) return;
+        Map<Sin, Integer> counts = new EnumMap<>(Sin.class);
+        for (Sin sin : Sin.values()) counts.put(sin, 0);
+        states.values().forEach(o -> { if (o.sin != null) counts.merge(o.sin, 1, Integer::sum); });
+        int lowest = Collections.min(counts.values());
+        List<Sin> options = new ArrayList<>(counts.keySet());
+        options.removeIf(sin -> counts.get(sin) > lowest);
+        s.sin = options.get(new Random().nextInt(options.size()));
+        p.sendMessage(Component.text("You have been bound to " + s.sin.title + ". /sin info", s.sin.color));
+        save();
+    }
+
+    void addCorruption(Player p, int amount) {
+        State s = state(p);
+        if (s.awakened()) return;
+        int before = s.corruption;
+        s.corruption = Math.max(0, Math.min(100, before + amount));
+        if (before < 100 && s.corruption == 100)
+            p.sendMessage(Component.text("Corruption is full. Use /awaken.", NamedTextColor.DARK_RED));
+    }
+
+    /** Corruption from sin-themed actions, rate limited to stop farming. */
+    void sinAction(Player p) {
+        State s = state(p);
+        if (State.active(s.nextSinGain)) return;
+        s.nextSinGain = System.currentTimeMillis() + getConfig().getInt("corruption.sin-action-delay") * 1000L;
+        addCorruption(p, getConfig().getInt("corruption.per-sin-action"));
+    }
+
+    void awaken(Player p) {
+        State s = state(p);
+        if (s.awakened() || s.corruption < 100) {
+            p.sendMessage("You need 100% corruption to awaken.");
+            return;
+        }
+        int seconds = getConfig().getInt("awakening.duration");
+        s.awakenedUntil = System.currentTimeMillis() + seconds * 1000L;
+        if (s.sin == Sin.WRATH) {
+            var speed = p.getAttribute(Attribute.ATTACK_SPEED);
+            if (speed != null) speed.addTransientModifier(new AttributeModifier(
+                    formKey, 0.4, AttributeModifier.Operation.MULTIPLY_SCALAR_1, EquipmentSlotGroup.ANY));
+        }
+        abilities.onAwaken(p, seconds);
+        getServer().broadcast(Component.text(p.getName() + " has awakened: " + s.sin.form + "!", s.sin.color));
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WITHER_SPAWN, 1f, 1f);
+    }
+
+    void endAwakening(Player p) {
+        State s = state(p);
+        s.awakenedUntil = 0;
+        s.corruption = 0;
+        removeFormModifier(p);
+        if (s.sin == Sin.ENVY) {
+            s.borrowed = null;
+            abilities.undisguise(p);
+        }
+        int ticks = getConfig().getInt("awakening.drawback-duration") * 20;
+        p.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, ticks, 0));
+        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks, 0));
+        p.sendMessage(Component.text("Your Awakening fades. You feel drained.", NamedTextColor.GRAY));
+    }
+
+    private void removeFormModifier(Player p) {
+        var speed = p.getAttribute(Attribute.ATTACK_SPEED);
+        if (speed != null) speed.removeModifier(formKey);
+    }
+
+    private void load() {
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(dataFile);
+        for (String key : yaml.getKeys(false)) {
+            State s = new State();
+            try { s.sin = Sin.valueOf(yaml.getString(key + ".sin", "")); }
+            catch (IllegalArgumentException ignored) { continue; }
+            s.corruption = yaml.getInt(key + ".corruption");
+            s.energy = yaml.getInt(key + ".energy");
+            states.put(UUID.fromString(key), s);
+        }
+    }
+
+    void save() {
+        YamlConfiguration yaml = new YamlConfiguration();
+        states.forEach((id, s) -> {
+            if (s.sin == null) return;
+            yaml.set(id + ".sin", s.sin.name());
+            yaml.set(id + ".corruption", s.corruption);
+            yaml.set(id + ".energy", s.energy);
+        });
+        try { yaml.save(dataFile); }
+        catch (IOException e) { getLogger().severe("Could not save data.yml: " + e.getMessage()); }
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        String name = command.getName().toLowerCase(Locale.ROOT);
+        if (!name.equals("sin")) {
+            if (!(sender instanceof Player p)) return true;
+            switch (name) {
+                case "ability1" -> abilities.use(p, 1);
+                case "ability2" -> abilities.use(p, 2);
+                case "ultimate" -> abilities.use(p, 3);
+                case "awaken" -> awaken(p);
+                default -> { return false; }
+            }
+            return true;
+        }
+        String sub = args.length == 0 ? "info" : args[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("set") || sub.equals("corruption") || sub.equals("reload")) {
+            if (!sender.hasPermission("sinbound.admin")) {
+                sender.sendMessage("No permission.");
+                return true;
+            }
+            if (sub.equals("reload")) {
+                reloadConfig();
+                sender.sendMessage("Config reloaded.");
+                return true;
+            }
+            Player target = args.length == 3 ? getServer().getPlayerExact(args[1]) : null;
+            if (target == null) return false;
+            State s = state(target);
+            try {
+                if (sub.equals("set")) {
+                    Sin sin = Sin.valueOf(args[2].toUpperCase(Locale.ROOT));
+                    if (s.awakened()) endAwakening(target);
+                    abilities.undisguise(target);
+                    s.borrowed = null;
+                    s.sin = sin;
+                    s.corruption = 0;
+                } else {
+                    s.corruption = Math.max(0, Math.min(100, Integer.parseInt(args[2])));
+                }
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
+            save();
+            sender.sendMessage("Updated " + target.getName() + ".");
+            return true;
+        }
+        if (!(sender instanceof Player p)) return false;
+        State s = state(p);
+        switch (sub) {
+            case "info" -> p.sendMessage(Component.text(s.sin.title + " | 1: " + s.sin.first + " | 2: " + s.sin.second
+                    + " | Ult: " + s.sin.ultimate + " | Corruption: " + s.corruption + "%", s.sin.color));
+            default -> { return false; }
+        }
+        return true;
+    }
+}

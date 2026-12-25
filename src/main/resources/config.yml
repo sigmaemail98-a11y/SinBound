@@ -1,0 +1,15 @@
+# Times are in seconds, damage is in half-hearts (2 = one heart).
+cooldowns: { ability1: 30, ability2: 45, ultimate: 240 }
+corruption:
+  per-ability: 3
+  per-ultimate: 8
+  per-kill: 15
+  per-sin-action: 1
+  sin-action-delay: 10
+  lost-on-death: 0
+awakening: { duration: 45, drawback-duration: 30 }
+greed:
+  ransom-stacks: 4
+  # Pickpocket and King's Ransom never take items whose name contains these
+  protected-items: [SHULKER_BOX, ELYTRA, NETHERITE, TOTEM, BUNDLE]
+disabled-worlds: []
