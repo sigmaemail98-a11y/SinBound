@@ -103,6 +103,10 @@ public class SinboundPlugin extends JavaPlugin {
         abilities.onAwaken(p, seconds);
         getServer().broadcast(Component.text(p.getName() + " has awakened: " + s.sin.form + "!", s.sin.color));
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WITHER_SPAWN, 1f, 1f);
+        abilities.flourish(p, s.sin, true);
+        p.showTitle(net.kyori.adventure.title.Title.title(
+                Component.text(s.sin.form, s.sin.color),
+                Component.text("You have awakened", NamedTextColor.GRAY)));
     }
 
     void endAwakening(Player p) {

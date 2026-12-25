@@ -39,18 +39,23 @@ class Hud {
                 double charge = left == 0 ? 1 : 1 - (double) left / Math.max(1, s.cooldownLength[slot]);
                 int state = (int) (Math.max(0, Math.min(1, charge)) * (STATES - 1));
                 int row = slot - 1;
-                hud.append((char) (0xE000 + row)).append(GAP).append((char) (0xE200 + row * 32 + state));
+                int sin = s.sin.ordinal();
+                // A glint sweeps across ready bars every few seconds
+                long glint = (now / 100) % 40;
+                if (state == STATES - 1 && glint < 12) state = STATES + (int) (glint / 2);
+                hud.append((char) (0xE000 + sin * 16 + row)).append(GAP)
+                        .append((char) (0xE200 + (sin * 3 + row) * 32 + state));
                 if (slot < 3) hud.append(BACK);
                 if (was[slot] && left == 0) p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7f, 1.8f);
                 was[slot] = left > 0;
             }
-            p.sendActionBar(Component.text(hud.toString()).font(FONT).color(s.sin.color).shadowColor(ShadowColor.none()));
+            p.sendActionBar(Component.text(hud.toString()).font(FONT).shadowColor(ShadowColor.none()));
             updateTitle(p, s, now);
         }
     }
 
     private void updateTitle(Player p, State s, long now) {
-        String text = s.sin.title + " | Corruption " + s.corruption + "%";
+        String text = "✦ " + s.sin.title + " ✦  Corruption " + s.corruption + "%";
         if (s.sin == Sin.GLUTTONY) text += " | Energy " + s.energy;
         if (s.awakened()) text += " | " + s.sin.form + " " + (s.awakenedUntil - now) / 1000 + "s";
         Component title = Component.text(text, s.sin.color);
@@ -62,6 +67,13 @@ class Hud {
             p.showBossBar(bar);
         }
         bar.name(title);
+        bar.color(switch (s.sin) {
+            case WRATH -> BossBar.Color.RED;
+            case GREED, PRIDE -> BossBar.Color.YELLOW;
+            case ENVY, GLUTTONY -> BossBar.Color.GREEN;
+            case SLOTH -> BossBar.Color.BLUE;
+            case LUST -> BossBar.Color.PINK;
+        });
         bar.progress(progress);
     }
 

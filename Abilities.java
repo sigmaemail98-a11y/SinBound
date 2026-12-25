@@ -47,7 +47,31 @@ class Abilities {
             s.lastSlot = slot;
         }
         plugin.addCorruption(p, plugin.getConfig().getInt(slot == 3 ? "corruption.per-ultimate" : "corruption.per-ability"));
-        p.sendMessage(Component.text(sin.abilityName(slot) + "!", sin.color));
+        p.sendMessage(Component.text("✦ " + sin.abilityName(slot) + " ✦", sin.color));
+        flourish(p, sin, slot == 3);
+    }
+
+    /** Rings and a spiral in the sin's colour, so everyone can see who cast. */
+    void flourish(Player p, Sin sin, boolean big) {
+        var dust = new Particle.DustOptions(Color.fromRGB(sin.color.value()), big ? 1.8f : 1.2f);
+        Location base = p.getLocation();
+        World w = p.getWorld();
+        double radius = big ? 2.5 : 1.3;
+        for (int i = 0; i < 48; i++) {
+            double a = Math.PI * i / 24;
+            w.spawnParticle(Particle.DUST, base.clone().add(Math.cos(a) * radius, 0.1, Math.sin(a) * radius), 1, dust);
+            w.spawnParticle(Particle.DUST, base.clone().add(Math.cos(a * 3) * 0.8, i / 20.0, Math.sin(a * 3) * 0.8), 1, dust);
+        }
+        Sound sound = switch (sin) {
+            case WRATH -> Sound.ENTITY_BLAZE_SHOOT;
+            case GREED -> Sound.ENTITY_EXPERIENCE_ORB_PICKUP;
+            case ENVY -> Sound.ENTITY_ILLUSIONER_MIRROR_MOVE;
+            case SLOTH -> Sound.BLOCK_BEACON_DEACTIVATE;
+            case LUST -> Sound.BLOCK_AMETHYST_BLOCK_CHIME;
+            case GLUTTONY -> Sound.ENTITY_PLAYER_BURP;
+            case PRIDE -> Sound.BLOCK_BEACON_ACTIVATE;
+        };
+        w.playSound(base, sound, big ? 1.4f : 0.9f, 1f);
     }
 
     private boolean cast(Player p, Sin sin, int slot) {
