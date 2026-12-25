@@ -307,6 +307,7 @@ public class SinboundPlugin extends JavaPlugin {
         switch (sub) {
             case "info" -> {
                 p.sendMessage(Component.text(s.sin.title + " | Corruption " + s.corruption + "%", s.sin.color));
+                if (s.sin == Sin.GLUTTONY) p.sendMessage(Component.text("Stored energy: " + s.energy, NamedTextColor.GRAY));
                 for (String line : s.sin.help) p.sendMessage(Component.text(line, NamedTextColor.GRAY));
             }
             case "switch" -> switchSin(p, args);

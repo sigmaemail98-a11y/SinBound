@@ -21,7 +21,6 @@ class Hud {
 
     private final SinboundPlugin plugin;
     private final Map<UUID, BossBar> bars = new HashMap<>();
-    private final Map<UUID, BossBar> skulls = new HashMap<>();
     private final Map<UUID, boolean[]> cooling = new HashMap<>();
 
     Hud(SinboundPlugin plugin) { this.plugin = plugin; }
@@ -59,48 +58,28 @@ class Hud {
         return out.toString();
     }
 
+    /** One ornate picture per sin and 5% step, drawn over an invisible white boss bar. */
     private void updateTitle(Player p, State s, long now) {
-        int sin = s.sin.ordinal();
-        // The skull sits on its own see-through bar, directly above the corruption bar
-        Component skull = Component.text(String.valueOf((char) (0xE800 + sin))).font(FONT);
-        BossBar top = skulls.get(p.getUniqueId());
-        if (top == null) {
-            top = BossBar.bossBar(skull, 0f, BossBar.Color.WHITE, BossBar.Overlay.PROGRESS);
-            skulls.put(p.getUniqueId(), top);
-            p.showBossBar(top);
-        }
-        top.name(skull);
-
-        String text = "  " + s.corruption + "%";
-        if (s.sin == Sin.GLUTTONY) text += "  Energy " + s.energy;
-        if (s.awakened()) text += "  " + s.sin.form + " " + (s.awakenedUntil - now) / 1000 + "s";
+        String picture = String.valueOf((char) (0xE800 + s.sin.ordinal() * 32 + s.corruption / 5));
+        String text = s.awakened() ? Math.max(0, (s.awakenedUntil - now) / 1000) + "s" : s.corruption + "%";
+        int width = text.length() * 6; // digits, % and s are all 6 pixels wide
+        // Step back to write right of the skull, then forward again so the picture stays centred
         Component title = Component.text()
-                .append(Component.text(String.valueOf((char) (0xE810 + sin))).font(FONT))
+                .append(Component.text(picture + nudge(-91)).font(FONT))
                 .append(Component.text(text, s.sin.color))
+                .append(Component.text(nudge(91 - width)).font(FONT))
                 .build();
-        float progress = Math.max(0f, Math.min(1f, s.corruption / 100f));
         BossBar bar = bars.get(p.getUniqueId());
         if (bar == null) {
-            bar = BossBar.bossBar(title, progress, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
+            bar = BossBar.bossBar(title, 0f, BossBar.Color.WHITE, BossBar.Overlay.PROGRESS);
             bars.put(p.getUniqueId(), bar);
             p.showBossBar(bar);
         }
         bar.name(title);
-        bar.color(switch (s.sin) {
-            case WRATH -> BossBar.Color.RED;
-            case GREED, GLUTTONY -> BossBar.Color.YELLOW;
-            case ENVY -> BossBar.Color.GREEN;
-            case PRIDE -> BossBar.Color.PURPLE;
-            case SLOTH -> BossBar.Color.BLUE;
-            case LUST -> BossBar.Color.PINK;
-        });
-        bar.progress(progress);
     }
 
     void remove(Player p) {
         cooling.remove(p.getUniqueId());
-        BossBar top = skulls.remove(p.getUniqueId());
-        if (top != null) p.hideBossBar(top);
         BossBar bar = bars.remove(p.getUniqueId());
         if (bar != null) p.hideBossBar(bar);
     }
